@@ -1,0 +1,7 @@
+# 脚本在 Linux（GPU 机）上运行，强制 LF 行尾
+*.sh text eol=lf
+
+# 其余源码/配置统一为 LF
+*.py text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf

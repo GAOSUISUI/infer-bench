@@ -1,0 +1,7 @@
+# 本地开发环境（Windows，无 GPU）——锁定为当前验证通过的版本
+httpx==0.29.0
+fastapi==0.168.4
+uvicorn==0.58.0
+pyyaml==6.0.5
+numpy==2.5.5
+lightgbm==4.5.0

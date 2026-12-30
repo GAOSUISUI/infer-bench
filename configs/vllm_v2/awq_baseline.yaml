@@ -1,0 +1,12 @@
+# v2: AWQ INT4 baseline（模型：Qwen/Qwen2.5-7B-Instruct-AWQ）
+# 启动：vllm serve <awq模型路径> --served-model-name Qwen/Qwen2.5-7B-Instruct-AWQ \
+#         --port 8000 --gpu-memory-utilization 0.90 --max-model-len 8192 --dtype float16
+endpoint: http://127.0.0.1:8000/v1/chat/completions
+model: Qwen/Qwen2.5-7B-Instruct-AWQ
+repeats: 3
+output: results/v2/awq_baseline.jsonl
+workloads_file: ../workloads_v2.yaml
+
+engine_configs:
+  - name: awq-baseline
+    headers: {}

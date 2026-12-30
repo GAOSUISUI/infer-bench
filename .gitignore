@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+
+# 实验结果：默认忽略原始记录/显存日志，仅发布整理后的数据集、汇总、报告
+results/*
+!results/v2/
+results/v2/*
+!results/v2/dataset_v2.jsonl
+!results/v2/report.html
+!results/v2/summary_*.csv
+
+# 原始数据集与回放请求产物（体积大 / 可再生成，不入库）
+data/
+
+# 个人计划书
+infer-bench-项目计划书.md
+
+# 打包上传产物
+*.zip
+
+# IDE / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

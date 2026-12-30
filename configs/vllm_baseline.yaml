@@ -1,0 +1,61 @@
+# 真实引擎基线矩阵（vLLM，Qwen2.5-7B）
+# 使用前先在 GPU 机上启动引擎（见下方启动命令），再把 endpoint 改成实际地址
+#
+# 引擎启动（AutoDL 3090/4090D 24G，锁定 vLLM 版本后执行）：
+#   vllm serve /root/autodl-tmp/qwen2.5-7b \
+#       --served-model-name Qwen/Qwen2.5-7B-Instruct \
+#       --port 8000 --gpu-memory-utilization 0.90 --max-model-len 8192 \
+#       --dtype float16
+# （--dtype float16 在 3090 上必加：消费级 Ampere 用 BF16 性能差）
+#
+# 量化/开关实验通过 --quantization awq / --enable-prefix-caching / --speculative 等启动参数区分，
+# 每个引擎配置对应一次独立启动；本矩阵只改 engine_configs 名称与 headers（真实引擎 headers 留空）
+
+endpoint: http://127.0.0.1:8000/v1/chat/completions
+model: Qwen/Qwen2.5-7B-Instruct
+repeats: 3
+output: results/vllm_baseline_v1.jsonl
+
+engine_configs:
+  # FP16 baseline（默认启动，无任何优化开关）
+  - name: fp16-baseline
+    headers: {}
+  # Prefix Cache 开启（启动参数 --enable-prefix-caching）
+  - name: fp16-prefix-cache
+    headers: {}
+  # FP16 + 投机解码（启动参数 --speculative-config，按 vLLM 版本确认语法）
+  - name: fp16-spec-decode
+    headers: {}
+
+# AWQ/INT4 需加载量化权重（Qwen/Qwen2.5-7B-Instruct-AWQ），单独一个矩阵文件跑，
+# 与 FP16 严格分卡分批次对比，不混在同一进程
+
+workloads:
+  - name: single-short
+    num_requests: 16
+    concurrency: 1
+    input_tokens: [128, 256]
+    output_tokens: [128, 256]
+
+  - name: concurrent-8
+    num_requests: 32
+    concurrency: 8
+    input_tokens: [128, 256]
+    output_tokens: [128, 256]
+
+  - name: long-4k
+    num_requests: 8
+    concurrency: 2
+    input_tokens: [3800, 4200]
+    output_tokens: [256, 512]
+
+  - name: shared-prefix
+    num_requests: 24
+    concurrency: 4
+    input_tokens: [1024, 1024]
+    output_tokens: [128, 256]
+    shared_prefix_tokens: 900
+
+# 显存峰值采集（计划书 2.1 口径）由 GPU 侧脚本负责：
+#   nvidia-smi --query-gpu=memory.used --format=csv -l 1 > mem.log
+# 跑完后解析 mem.log 峰值并入 JSONL（scripts/summarize.py 后续扩展）

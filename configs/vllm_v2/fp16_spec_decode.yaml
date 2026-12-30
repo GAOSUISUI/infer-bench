@@ -1,0 +1,12 @@
+# v2: FP16 + Ngram 投机解码
+# 启动：vllm serve ... --speculative-config '{"method":"ngram","num_speculative_tokens":3,
+#                                              "prompt_lookup_max":5,"prompt_lookup_min":2}'
+endpoint: http://127.0.0.1:8000/v1/chat/completions
+model: Qwen/Qwen2.5-7B-Instruct
+repeats: 3
+output: results/v2/fp16_spec_decode.jsonl
+workloads_file: ../workloads_v2.yaml
+
+engine_configs:
+  - name: fp16-spec-decode
+    headers: {}

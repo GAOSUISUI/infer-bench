@@ -1,0 +1,21 @@
+# 冒烟测试矩阵（scripts/smoke_test.py 专用，规模最小化）
+endpoint: http://127.0.0.1:8321/v1/chat/completions
+repeats: 1
+output: results/smoke_test.jsonl
+
+engine_configs:
+  - name: mock-fast
+    headers:
+      X-Mock-TTFT-MS: "40"
+      X-Mock-TPOT-MS: "5"
+  - name: mock-slow
+    headers:
+      X-Mock-TTFT-MS: "100"
+      X-Mock-TPOT-MS: "15"
+
+workloads:
+  - name: single-short
+    num_requests: 4
+    concurrency: 1
+    input_tokens: [32, 64]
+    output_tokens: [8, 12]

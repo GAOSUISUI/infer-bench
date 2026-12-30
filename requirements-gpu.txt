@@ -1,0 +1,17 @@
+# GPU 实验环境（AutoDL，Python 3.10/3.11 + CUDA 12.x 镜像）
+# 原则：一次装齐后锁版本，整个 M2 不升级（计划书 5 节风险对策）
+# torch 由 vllm 依赖自动带入，不要单独升级 torch
+
+vllm==0.8.5
+# 关键锁定：vllm 0.8.5 与 transformers 5.x 不兼容（tokenizer 初始化即崩：
+# AttributeError: all_special_tokens_extended），必须钉在 4.x
+transformers==4.51.3
+lightgbm==4.5.0
+pandas==2.2.3
+matplotlib==3.10.0
+
+# 说明：
+# 1. 实际选用 AutoDL 镜像 PyTorch 2.5.1/CUDA 12.4/Python 3.12（主机驱动不支持 CUDA 12.8）。
+#    vllm==0.8.5 绑定 torch 2.6.0，安装时 pip 会自动升级 torch（2.5.1 -> 2.6.0，约 2.5GB），
+#    属预期行为，装完后不要手动回退 torch 版本
+# 2. 版本坑对策：跨引擎对比只作附加参考，主线只跑 vLLM 单一版本

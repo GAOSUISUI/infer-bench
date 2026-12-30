@@ -1,0 +1,57 @@
+# 实验矩阵 v1（Mock 引擎版：用请求头模拟不同配置）
+# 换真实引擎时：endpoint 改为 vLLM/SGLang 地址，headers 删掉 X-Mock-* 即可，评测代码零改动
+endpoint: http://127.0.0.1:8321/v1/chat/completions
+repeats: 3
+output: results/mock_matrix_v1.jsonl
+
+engine_configs:
+  # FP16 baseline 模拟
+  - name: mock-fp16
+    headers:
+      X-Mock-TTFT-MS: "80"
+      X-Mock-TPOT-MS: "12"
+  # INT4 量化模拟（更快）
+  - name: mock-int4
+    headers:
+      X-Mock-TTFT-MS: "50"
+      X-Mock-TPOT-MS: "8"
+  # Prefix Cache 开启（长前缀 TTFT 收益）
+  - name: mock-prefix-cache
+    headers:
+      X-Mock-TTFT-MS: "30"
+      X-Mock-TPOT-MS: "12"
+  # 投机解码开启（TPOT 收益）
+  - name: mock-spec-decode
+    headers:
+      X-Mock-TTFT-MS: "90"
+      X-Mock-TPOT-MS: "6"
+
+workloads:
+  # 形态 1: 单流短请求（交互体验）
+  - name: single-short
+    num_requests: 16
+    concurrency: 1
+    input_tokens: [128, 256]
+    output_tokens: [128, 256]
+
+  # 形态 2: 并发批量 8
+  - name: concurrent-8
+    num_requests: 32
+    concurrency: 8
+    input_tokens: [128, 256]
+    output_tokens: [128, 256]
+
+  # 形态 3: 长上下文 4k
+  - name: long-4k
+    num_requests: 8
+    concurrency: 2
+    input_tokens: [3800, 4200]
+    output_tokens: [256, 512]
+
+  # 形态 4: 共享前缀多轮对话
+  - name: shared-prefix
+    num_requests: 24
+    concurrency: 4
+    input_tokens: [1024, 1024]
+    output_tokens: [128, 256]
+    shared_prefix_tokens: 900

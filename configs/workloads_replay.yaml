@@ -1,0 +1,32 @@
+# 真实负载回放（层 3）：ShareGPT V4.3 抽样对话
+# 预处理命令：
+#   python scripts/prepare_replay.py --input data/sharegpt_v4.3_cleaned_split.json \
+#       --num 200 --output data/replay_sharegpt.jsonl
+#   python scripts/prepare_replay.py --input data/sharegpt_v4.3_cleaned_split.json \
+#       --num 100 --multi-turn --max-input-tokens 2000 --output data/replay_sharegpt_multiturn.jsonl
+#
+# 与 configs/vllm_replay/ 下 6 个引擎配置组合：6 配置 x 4 负载 x 3 repeats = 72 条
+workloads:
+  - name: replay-single-c1
+    source: replay
+    file: data/replay_sharegpt.jsonl
+    num_requests: 64
+    concurrency: 1
+
+  - name: replay-single-c4
+    source: replay
+    file: data/replay_sharegpt.jsonl
+    num_requests: 64
+    concurrency: 4
+
+  - name: replay-single-c8
+    source: replay
+    file: data/replay_sharegpt.jsonl
+    num_requests: 64
+    concurrency: 8
+
+  - name: replay-multiturn-c4
+    source: replay
+    file: data/replay_sharegpt_multiturn.jsonl
+    num_requests: 32
+    concurrency: 4

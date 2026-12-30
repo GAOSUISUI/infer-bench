@@ -1,0 +1,11 @@
+# v2: FP16 + Prefix Cache
+# 启动：vllm serve ... --enable-prefix-caching
+endpoint: http://127.0.0.1:8000/v1/chat/completions
+model: Qwen/Qwen2.5-7B-Instruct
+repeats: 3
+output: results/v2/fp16_prefix_cache.jsonl
+workloads_file: ../workloads_v2.yaml
+
+engine_configs:
+  - name: fp16-prefix-cache
+    headers: {}

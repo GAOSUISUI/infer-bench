@@ -6,6 +6,7 @@
 本地用 Mock 引擎即可跑通全流程。
 
 完整可视化报告：[`results/v2/report.html`](results/v2/report.html)（浏览器直接打开）
+博客草稿：[`BLOG.md`](BLOG.md)
 
 ---
 
@@ -59,6 +60,7 @@ scripts/
   report.py              生成单文件 HTML 报告（内联 SVG，无第三方依赖）
   mem_logger.py          显存采样（nvidia-smi）
   run_gpu_v2.sh          GPU 一键跑批：逐配置启停 vLLM + 显存采样
+  run_gpu_replay_ppl.sh  GPU 一键跑批：回放矩阵 + WikiText-2 PPL 精度对比
 configs/
   smoke.yaml             冒烟最小矩阵
   workloads_v2.yaml      v2 合成负载网格（28 种形态）
@@ -105,10 +107,14 @@ python scripts/prepare_replay.py --input data/sharegpt_v4.3_cleaned_split.json \
 python scripts/prepare_replay.py --input data/sharegpt_v4.3_cleaned_split.json \
     --num 100 --multi-turn --max-input-tokens 2000 --output data/replay_sharegpt_multiturn.jsonl
 
-# 2) 回放矩阵（6 配置 × 4 负载 × 3 repeats = 72 条）
+# 2) 一键跑回放矩阵 + PPL（需先把 data/replay_*.jsonl 上传到 GPU 机）
+bash scripts/run_gpu_replay_ppl.sh
+
+# 也可分步执行：
+# 回放矩阵（6 配置 × 4 负载 × 3 repeats = 72 条）
 CFG_DIR=configs/vllm_replay OUT_DIR=results/replay bash scripts/run_gpu_v2.sh
 
-# 3) WikiText-2 PPL 精度对比
+# WikiText-2 PPL 精度对比
 HF_ENDPOINT=https://hf-mirror.com python scripts/eval_ppl.py \
     --model /path/qwen2.5-7b --label fp16 --output results/ppl.jsonl
 HF_ENDPOINT=https://hf-mirror.com python scripts/eval_ppl.py \

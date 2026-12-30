@@ -220,10 +220,92 @@ def heatmap_html(sample_map: dict[tuple[str, str], dict], configs: list[str], wo
     )
 
 
+def _metric_table(raw: list[dict], configs: list[str], workloads: list[str], key: str, fmt: str) -> str:
+    by: dict[tuple[str, str], list[dict]] = {}
+    for r in raw:
+        by.setdefault((r["engine_config"], r["workload"]), []).append(r)
+    head = "".join(f"<th>{html.escape(w)}</th>" for w in workloads)
+    rows = []
+    for c in configs:
+        cells = []
+        for w in workloads:
+            rs = sorted(by.get((c, w), []), key=lambda r: r.get("repeat_idx", 0))
+            if len(rs) >= 3:
+                rs = [r for r in rs if r.get("repeat_idx", 0) != 0] or rs
+            vals = [r[key] for r in rs if r.get(key) is not None]
+            cells.append(f"<td class='num'>{fmt.format(statistics.median(vals))}</td>" if vals else "<td class='muted'>—</td>")
+        rows.append(f"<tr><th class='rowhead'>{html.escape(c)}</th>{''.join(cells)}</tr>")
+    return f"<table><thead><tr><th>配置</th>{head}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
+
+
+def replay_section_html(raw: list[dict], prefer_configs: list[str]) -> str:
+    cfgs = {r["engine_config"] for r in raw}
+    configs = [c for c in prefer_configs if c in cfgs] + sorted(cfgs - set(prefer_configs))
+    workloads = sorted({r["workload"] for r in raw})
+    ttft_tbl = _metric_table(raw, configs, workloads, "ttft_ms_p50", "{:.1f}")
+    tp_tbl = _metric_table(raw, configs, workloads, "global_throughput_tok_s", "{:.1f}")
+
+    by: dict[tuple[str, str], list[dict]] = {}
+    for r in raw:
+        by.setdefault((r["engine_config"], r["workload"]), []).append(r)
+
+    def med(c: str, w: str) -> float | None:
+        rs = sorted(by.get((c, w), []), key=lambda r: r.get("repeat_idx", 0))
+        if len(rs) >= 3:
+            rs = [r for r in rs if r.get("repeat_idx", 0) != 0] or rs
+        vals = [r["global_throughput_tok_s"] for r in rs if r.get("global_throughput_tok_s") is not None]
+        return statistics.median(vals) if vals else None
+
+    ratios = []
+    for w in workloads:
+        a, b = med("awq-baseline", w), med("fp16-baseline", w)
+        if a and b:
+            ratios.append(a / b)
+    ratio_txt = f"{statistics.median(ratios):.2f}x" if ratios else "—"
+    return (
+        f"<p class='muted small'>{len(raw)} 条记录 · {len(configs)} 配置 × {len(workloads)} 负载 × 3 repeats · "
+        f"ShareGPT V4.3 抽样（单轮 200 条 + 多轮 100 条）· AWQ/FP16 吞吐比中位数 {ratio_txt}。</p>"
+        "<div class='panel'><h3 class='muted small'>TTFT p50 (ms)</h3>" + ttft_tbl
+        + "<h3 class='muted small'>全局吞吐 (tok/s)</h3>" + tp_tbl + "</div>"
+        "<p class='muted small'>与合成负载结论一致：AWQ 仍是主效应；Prefix Cache 在无共享前缀的真实对话上无收益；"
+        "Ngram 投机解码在真实对话回放上依然劣化（短对话与多轮长上下文均低于 baseline）。</p>"
+    )
+
+
+def ppl_section_html(records: list[dict]) -> tuple[str, float | None]:
+    by = {r.get("label"): r for r in records}
+    fp, aw = by.get("fp16"), by.get("awq")
+    delta = None
+    if fp and aw and fp.get("perplexity"):
+        delta = (aw["perplexity"] - fp["perplexity"]) / fp["perplexity"] * 100
+    head = "<thead><tr><th>模型</th><th>数据集</th><th>窗口</th><th>token 数</th><th>PPL</th></tr></thead>"
+    body = []
+    for r in records:
+        body.append(
+            "<tr>"
+            f"<td><span class='cfg'>{html.escape(str(r.get('label', '')))}</span></td>"
+            f"<td>{html.escape(str(r.get('dataset', '')))} / {html.escape(str(r.get('split', '')))}</td>"
+            f"<td class='num'>{r.get('n_windows', 0)} × {r.get('window', 0)}</td>"
+            f"<td class='num'>{r.get('n_tokens', 0)}</td>"
+            f"<td class='num'><b>{r.get('perplexity', 0):.3f}</b></td>"
+            "</tr>"
+        )
+    note = ""
+    if delta is not None and aw and fp:
+        note = (
+            f"<div class='callout'><strong>量化精度代价</strong>：AWQ INT4 的 WikiText-2 PPL 为 "
+            f"{aw['perplexity']:.3f}，相对 FP16 的 {fp['perplexity']:.3f} 变化 {delta:+.1f}%；"
+            "换来的是约 2.3x 吞吐与 44% 成本。追求极致质量时可退回 FP16。</div>"
+        )
+    return f"<table>{head}<tbody>{''.join(body)}</tbody></table>{note}", delta
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="生成实验报告（单文件 HTML）")
     parser.add_argument("--data", default="results/v2/dataset_v2.jsonl", help="合并后的结果 JSONL")
     parser.add_argument("--mem-dir", default=None, help="mem_logger 输出目录（默认与 data 同目录）")
+    parser.add_argument("--replay-data", default=None, help="真实负载回放矩阵合并 JSONL（可选）")
+    parser.add_argument("--ppl", default=None, help="WikiText-2 PPL 结果 JSONL（可选）")
     parser.add_argument("--gpu", default="RTX 3090")
     parser.add_argument("--model", default="Qwen2.5-7B-Instruct (FP16/AWQ)")
     parser.add_argument("--gpu-price", type=float, default=1.5, help="GPU 单价（元/卡时）")
@@ -340,6 +422,23 @@ def main() -> None:
     pareto = pareto_svg(sample_map, configs)
     generated = datetime.now().strftime("%Y-%m-%d %H:%M")
 
+    replay_block = (
+        replay_section_html(read_jsonl(args.replay_data), configs)
+        if args.replay_data and Path(args.replay_data).exists()
+        else "<p class='muted'>未提供回放数据（--replay-data）。</p>"
+    )
+    ppl_block, ppl_delta = (
+        ppl_section_html(read_jsonl(args.ppl))
+        if args.ppl and Path(args.ppl).exists()
+        else ("<p class='muted'>未提供 PPL 数据（--ppl）。</p>", None)
+    )
+    ppl_card = (
+        "<div class='stat'><div class='k'>AWQ PPL 相对 FP16（WikiText-2）</div>"
+        f"<div class='v'>{ppl_delta:+.1f}%</div><div class='s'>量化精度代价</div></div>"
+        if ppl_delta is not None
+        else ""
+    )
+
     ratio_tp = (crisp_tp["tp"] / fp16_tp["tp"]) if fp16_tp and crisp_tp and fp16_tp["tp"] else 0
 
     page = f"""<!doctype html>
@@ -392,6 +491,7 @@ def main() -> None:
     <div class="stat"><div class="k">TTFT 推荐提升（vs 默认 fp16-baseline）</div><div class="v">{sum_ttft['mean_gain_vs_default_pct']:.1f}%</div><div class="s">{sum_ttft['num_beats_default']}/{sum_ttft['num_holdouts']} 留出负载胜出 · 距 oracle {sum_ttft['mean_oracle_gap_pct']:.1f}%</div></div>
     <div class="stat"><div class="k">吞吐推荐提升（vs 默认 fp16-baseline）</div><div class="v">{sum_tp['mean_gain_vs_default_pct']:.1f}%</div><div class="s">{sum_tp['num_beats_default']}/{sum_tp['num_holdouts']} 留出负载胜出 · 距 oracle {sum_tp['mean_oracle_gap_pct']:.1f}%</div></div>
     <div class="stat"><div class="k">AWQ / FP16 吞吐比</div><div class="v">{ratio_tp:.2f}x</div><div class="s">跨 28 负载中位数口径</div></div>
+    {ppl_card}
   </div>
 
   <h2>1. 配置总览</h2>
@@ -428,13 +528,20 @@ def main() -> None:
   <details><summary>TTFT 逐负载明细</summary>{rec_table(rows_ttft)}</details>
   <details><summary>吞吐逐负载明细</summary>{rec_table(rows_tp)}</details>
 
-  <h2>6. 方法与口径</h2>
+  <h2>6. 真实负载回放（ShareGPT V4.3）</h2>
+  {replay_block}
+
+  <h2>7. 量化精度（WikiText-2 PPL，vLLM 离线）</h2>
+  {ppl_block}
+
+  <h2>8. 方法与口径</h2>
   <ul class="muted">
     <li><b>指标</b>：TTFT = 首 token 延迟；TPOT = 每输出 token 平均延迟；全局吞吐 = 总输出 token / 墙钟时间；显存 = 峰值（nvidia-smi 1s 采样按记录时间窗对齐）。</li>
     <li><b>重复</b>：每 (配置, 负载) 跑 3 次；repeats≥3 时剔除 repeat_idx=0（冷启动/CUDA graph 捕获伪影，实测首跑 TTFT 可达稳态 5–16 倍），对稳态重复取中位数。</li>
-    <li><b>质量检查</b>：<code>scripts/check_data.py</code>，504 条记录 / 168 分组完整，字段与数值合法，稳态 CV 告警仅 2 组。</li>
+    <li><b>质量检查</b>：<code>scripts/check_data.py</code>，v2 合成 504 条 / 168 分组、回放 72 条 / 24 分组均 PASS，字段与数值合法。</li>
     <li><b>成本</b>：<code>{args.currency}/M 输出 tok = 卡时单价 ÷ (全局吞吐 × 3600) × 1e6</code>；按 {args.currency}{args.gpu_price:g}/h 估算。</li>
     <li><b>推荐器</b>：LightGBM 回归（负载特征 + 配置 one-hot → 指标），留一负载验证。</li>
+    <li><b>精度</b>：WikiText-2 test，window=512 非重叠切窗，vLLM 离线 <code>prompt_logprobs</code> 累加 NLL 求 PPL。</li>
   </ul>
 
   <footer>

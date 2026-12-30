@@ -15,6 +15,10 @@ results/v2/*
 !results/v2/dataset_v2.jsonl
 !results/v2/report.html
 !results/v2/summary_*.csv
+!results/replay/
+results/replay/*
+!results/replay/dataset_replay.jsonl
+!results/ppl.jsonl
 
 # 原始数据集与回放请求产物（体积大 / 可再生成，不入库）
 data/

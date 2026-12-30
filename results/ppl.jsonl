@@ -1,0 +1,2 @@
+{"label": "fp16", "model": "/root/autodl-tmp/qwen2.5-7b", "dataset": "wikitext2", "split": "test", "window": 512, "n_windows": 585, "n_tokens": 298493, "nll_sum": 690688.0529, "perplexity": 10.114, "elapsed_s": 64.0, "timestamp": "2026-12-30T18:11:17"}
+{"label": "awq", "model": "/root/autodl-tmp/qwen2.5-7b-awq", "dataset": "wikitext2", "split": "test", "window": 512, "n_windows": 585, "n_tokens": 298493, "nll_sum": 709833.6586, "perplexity": 10.7839, "elapsed_s": 75.5, "timestamp": "2026-12-30T18:14:17"}

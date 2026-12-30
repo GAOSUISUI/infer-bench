@@ -29,8 +29,29 @@
 
 - **AWQ INT4 是主效应**：相对 FP16，全局吞吐约 2.3x，TTFT 下降约 20%，单位 token 成本降至 44%。
 - **Prefix Cache 只在长共享前缀场景有收益**：900 token 前缀几乎无感，3800 token 前缀下 `prefix3800-c8` TTFT 从 65.9ms 降至 58.0ms（约 12%）。
-- **Ngram 投机解码在合成负载上全面劣化**：随机词填充的 prompt 缺少可复用的 ngram，草稿命中率趋近 0，只付额外开销（真实对话回放待补）。
+- **Ngram 投机解码全面劣化**：合成负载（随机 prompt 缺少可复用 ngram）与 ShareGPT 真实对话回放上均低于 baseline；回放单轮吞吐降 6–35%、多轮降 38–62%，多轮 TTFT 40–48ms → 286–388ms。它需要"输出大量复用输入片段"的负载前提。
+- **量化精度代价可控**：WikiText-2 PPL 从 FP16 的 10.114 升到 AWQ 的 10.784（+6.6%），换来 2.3x 吞吐与 ~56% 成本下降。
 - **配置推荐器（LightGBM 回归，按负载形态整组留出 28 种负载）**：相比默认 `fp16-baseline`，TTFT 目标 28/28 胜出、平均 +28.3%（距 oracle 1.1%）；吞吐目标 28/28 胜出、平均 +127.0%（距 oracle 0.7%）。
+
+**真实负载回放（ShareGPT V4.3 抽样，72 条记录 = 6 配置 × 4 回放负载 × 3 repeats）**
+
+| 回放负载 | TTFT p50 fp16→awq (ms) | 吞吐 fp16→awq (tok/s) | AWQ 吞吐倍数 |
+|---|---:|---:|---:|
+| replay-single-c1 | 35.4 → 23.9 | 48.2 → 121.8 | 2.53x |
+| replay-single-c4 | 42.7 → 28.6 | 178.6 → 426.7 | 2.39x |
+| replay-single-c8 | 44.9 → 31.4 | 333.9 → 757.0 | 2.27x |
+| replay-multiturn-c4 | 48.0 → 40.4 | 174.2 → 399.3 | 2.29x |
+
+- AWQ 仍稳居主效应（吞吐 2.27–2.53x，TTFT 低 16–33%）；Prefix Cache 在无共享前缀的真实对话上无收益（±2% 噪声内）。
+- 多轮长上下文（输入均值 ~860 token）同样出现 repeat0 冷启动伪影（AWQ 多轮 c4 首跑 TTFT 344.6ms vs 稳态 40.4ms），验证剔除 repeat0 口径的必要性。
+- 回放质量检查 `check_data.py`：72 条 / 24 分组 PASS。
+
+**量化精度（WikiText-2 test，vLLM 离线，window=512，298,493 token）**
+
+| 模型 | PPL | 相对 FP16 |
+|---|---:|---:|
+| fp16 | 10.114 | — |
+| awq | 10.784 | +6.6% |
 
 ---
 
@@ -68,6 +89,8 @@ configs/
   workloads_replay.yaml  ShareGPT 回放负载（4 种）
   vllm_replay/           回放实验的 6 个引擎配置
 results/v2/              发布物：dataset_v2.jsonl、report.html、summary_*.csv
+results/replay/          回放发布物：dataset_replay.jsonl（72 条）
+results/ppl.jsonl        WikiText-2 PPL 结果（fp16 vs awq）
 ```
 
 ---
@@ -85,6 +108,7 @@ python scripts/check_data.py results/v2/dataset_v2.jsonl --min-records 500
 python scripts/train_recommender.py --data results/v2/dataset_v2.jsonl --objective ttft_ms_p50
 python scripts/train_recommender.py --data results/v2/dataset_v2.jsonl --objective global_throughput_tok_s --maximize
 python scripts/report.py --data results/v2/dataset_v2.jsonl --gpu "RTX 3090" --gpu-price 1.5 \
+    --replay-data results/replay/dataset_replay.jsonl --ppl results/ppl.jsonl \
     --output results/v2/report.html
 ```
 
@@ -155,7 +179,8 @@ HF_ENDPOINT=https://hf-mirror.com python scripts/eval_ppl.py \
 ## 局限性
 
 - 仅覆盖单卡单模型（RTX 3090 / Qwen2.5-7B），结论不可直接外推到多卡并行或更大模型。
-- 合成负载对 ngram 投机解码不友好；ShareGPT 回放矩阵与 PPL 精度对比脚本已就绪，待 GPU 运行补充。
+- 真实负载只覆盖 ShareGPT 抽样的 4 种回放负载（72 条），未覆盖 LMSYS-Chat-1M 与在线到达分布；ngram 投机解码在合成与回放上都劣化，说明需要专门构造"输出大量复用输入片段"的负载才能体现收益。
+- PPL 只在 WikiText-2 上评估，未做下游任务准确率评测。
 - 成本模型只按全局输出吞吐粗算，未计入输入 token、空闲率与调度开销。
 - 本项目为个人研究与作品项目，不提供长期维护支持。
 

@@ -59,7 +59,34 @@
 
 1. **AWQ INT4 是最确定的收益**：吞吐约为 FP16 的 2.3 倍，TTFT 降约 20%，单位 token 成本从 ¥2.37 降到 ¥1.04。
 2. **Prefix Cache 只在长共享前缀时值得开**：900 token 前缀下收益几乎测不出来；3800 token 前缀 + 并发 8 时，`prefix3800-c8` 的 AWQ TTFT 从 65.9ms 降到 58.0ms（约 12%）。短前缀场景开它只是多一点记账开销。
-3. **Ngram 投机解码在合成负载上全面劣化**：合成 prompt 是随机词拼的，没有可复用的 n-gram 结构，草稿命中率趋近 0，纯付额外开销（长上下文 TTFT 甚至放大 14 倍）。这不是投机解码没用，而是**合成负载没有暴露它的前提**——真实对话回放（ShareGPT）会给出答案。
+3. **Ngram 投机解码在合成负载上全面劣化**：合成 prompt 是随机词拼的，没有可复用的 n-gram 结构，草稿命中率趋近 0，纯付额外开销（长上下文 TTFT 甚至放大 14 倍）。我当时以为"真实对话回放会反转这个结论"——后来真跑了，并没有，见 4.1。
+
+### 4.1 真实负载回放（ShareGPT V4.3）：结论基本不变
+
+用 ShareGPT V4.3 清洗版抽样（单轮 200 条 + 多轮 100 条）构造了 4 种回放负载，6 配置 × 4 负载 × 3 repeats = 72 条，质量门禁 PASS：
+
+| 回放负载 | TTFT p50 fp16 → awq (ms) | 吞吐 fp16 → awq (tok/s) | AWQ 吞吐倍数 |
+|---|---:|---:|---:|
+| 单轮 c1 | 35.4 → 23.9 | 48.2 → 121.8 | 2.53x |
+| 单轮 c4 | 42.7 → 28.6 | 178.6 → 426.7 | 2.39x |
+| 单轮 c8 | 44.9 → 31.4 | 333.9 → 757.0 | 2.27x |
+| 多轮 c4（输入均值 ~860 token） | 48.0 → 40.4 | 174.2 → 399.3 | 2.29x |
+
+- **AWQ 依然是主效应**：吞吐 2.27–2.53x，TTFT 降 16–33%。
+- **Prefix Cache 在无共享前缀的真实对话上确实没有收益**（差异在 ±2% 噪声内）——和合成负载的结论一致。
+- **Ngram 投机解码在真实对话上依然劣化**：单轮吞吐降 6–35%，多轮降 38–62%，多轮 TTFT 从 40–48ms 升到 286–388ms。实测否定了"真实对话会反转"的猜测：ngram 投机解码适合的是**输出大量复用输入片段**的负载（摘要、改代码、翻译），普通聊天没有这个结构。
+- 多轮长上下文同样出现 repeat0 冷启动伪影（AWQ 多轮 c4 首跑 TTFT 344.6ms vs 稳态 40.4ms），验证了剔除 repeat0 的口径在真实负载上也必要。
+
+### 4.2 量化精度：PPL +6.6% 换 2.3x 吞吐
+
+WikiText-2 test（window=512，298,493 token，vLLM 离线 `prompt_logprobs`）：
+
+| 模型 | PPL | 相对 FP16 |
+|---|---:|---:|
+| FP16 | 10.114 | — |
+| AWQ INT4 | 10.784 | +6.6% |
+
+用 6.6% 的困惑度代价换 2.3 倍吞吐、44% 的单位成本——对大多数在线服务是划算的 trade-off；对质量敏感的离线任务可以直接退回 FP16。
 
 ---
 
@@ -97,7 +124,8 @@
 ## 7. 局限与下一步
 
 - 目前只有**单卡单模型**（3090 + Qwen2.5-7B），多卡并行 / MoE 结论不能直接外推
-- 合成负载对 ngram 投机解码不友好，**ShareGPT 回放矩阵**（200 条单轮 + 100 条多轮，6 配置 × 4 负载 × 3 repeats = 72 条）和 **WikiText-2 PPL 精度对比**脚本已就绪，待 GPU 跑一轮补齐
+- 真实负载只覆盖 ShareGPT 抽样的 4 种回放负载（72 条），未覆盖 LMSYS-Chat-1M 与在线到达分布；ngram 投机解码在回放上仍劣化，需要"输出复用输入"型负载才能体现价值
+- PPL 只在 WikiText-2 上评估，未做下游任务准确率评测
 - 成本模型目前只按全局输出吞吐折算，没算输入 token、空闲率与调度开销
 - 可选增强：训练 EAGLE draft head，在 Python 层做投机长度随负载调整的实验
 
@@ -112,8 +140,10 @@ pip install -r requirements.txt
 
 python scripts/smoke_test.py                      # 无 GPU 端到端冒烟
 python scripts/check_data.py results/v2/dataset_v2.jsonl --min-records 500
+python scripts/check_data.py results/replay/dataset_replay.jsonl --min-records 72
 python scripts/train_recommender.py --data results/v2/dataset_v2.jsonl --objective ttft_ms_p50
 python scripts/report.py --data results/v2/dataset_v2.jsonl --gpu "RTX 3090" --gpu-price 1.5 \
+    --replay-data results/replay/dataset_replay.jsonl --ppl results/ppl.jsonl \
     --output results/v2/report.html
 ```
 

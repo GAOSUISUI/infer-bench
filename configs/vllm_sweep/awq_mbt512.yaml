@@ -1,0 +1,12 @@
+# 参数扫描: AWQ + 更小的 prefill 分块（max-num-batched-tokens=512）
+# 预期：prefill/decode 交错更细，高并发下尾请求 TTFT 可能下降；prefill 吞吐可能受损
+# 启动：vllm serve ... --gpu-memory-utilization 0.90 --max-num-batched-tokens 512
+endpoint: http://127.0.0.1:8000/v1/chat/completions
+model: Qwen/Qwen2.5-7B-Instruct-AWQ
+repeats: 3
+output: results/sweep/awq_mbt512.jsonl
+workloads_file: ../workloads_sweep.yaml
+
+engine_configs:
+  - name: awq-mbt512
+    headers: {}

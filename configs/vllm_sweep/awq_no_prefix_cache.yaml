@@ -1,0 +1,13 @@
+# 参数扫描: AWQ + 关闭 prefix caching（--no-enable-prefix-caching）
+# 说明：V1 引擎 prefix caching 默认开，v2 里的 "baseline vs prefix-cache" 实际都开着；
+#       本组是真正的关闭对照，衡量前缀哈希开销与共享前缀收益的真实边界
+# 启动：vllm serve ... --gpu-memory-utilization 0.90 --no-enable-prefix-caching
+endpoint: http://127.0.0.1:8000/v1/chat/completions
+model: Qwen/Qwen2.5-7B-Instruct-AWQ
+repeats: 3
+output: results/sweep/awq_no_prefix_cache.jsonl
+workloads_file: ../workloads_sweep.yaml
+
+engine_configs:
+  - name: awq-no-prefix-cache
+    headers: {}

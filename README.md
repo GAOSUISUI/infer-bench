@@ -82,10 +82,14 @@ scripts/
   mem_logger.py          显存采样（nvidia-smi）
   run_gpu_v2.sh          GPU 一键跑批：逐配置启停 vLLM + 显存采样
   run_gpu_replay_ppl.sh  GPU 一键跑批：回放矩阵 + WikiText-2 PPL 精度对比
+  run_gpu_sweep.sh       GPU 参数扫描：max-num-batched-tokens / gpu-memory-utilization / 前缀缓存
+  analyze_sweep.py       参数扫描分析：相对 baseline 变化 + 逐负载最优配置
 configs/
   smoke.yaml             冒烟最小矩阵
   workloads_v2.yaml      v2 合成负载网格（28 种形态）
   vllm_v2/               6 个引擎配置（fp16/awq × baseline/prefix-cache/spec-decode）
+  workloads_sweep.yaml   参数扫描负载子集（12 种代表性形态）
+  vllm_sweep/            参数扫描引擎配置（AWQ 7 组 + FP16 3 组）
   workloads_replay.yaml  ShareGPT 回放负载（4 种）
   vllm_replay/           回放实验的 6 个引擎配置
 results/v2/              发布物：dataset_v2.jsonl、report.html、summary_*.csv
@@ -120,6 +124,17 @@ pip install -r requirements-gpu.txt    # vllm==0.8.5 + transformers==4.51.3（�
 # 一键跑 v2 全量矩阵：逐个配置启停 vLLM、自动显存采样
 bash scripts/run_gpu_v2.sh             # 6 配置 × 28 负载 × 3 repeats = 504 条
 # 完成后下载 results/v2/ 做质量门禁、汇总、推荐器验证与报告
+```
+
+性能参数扫描（vLLM 0.8.5 默认 V1 引擎，chunked prefill 恒开不可关，因此主扫
+`max-num-batched-tokens` 512/1024/4096/8192、`gpu-memory-utilization` 0.95、`--no-enable-prefix-caching`）：
+
+```bash
+bash scripts/run_gpu_sweep.sh          # 10 配置 × 12 负载 × 3 repeats = 360 条 → results/sweep/
+# 只需跑部分配置：ONLY=awq_baseline,awq_mbt4096 bash scripts/run_gpu_sweep.sh
+# 只跑 AWQ：SKIP_FP16=1 bash scripts/run_gpu_sweep.sh
+python scripts/analyze_sweep.py --dir results/sweep --baseline awq-baseline \
+    --csv results/sweep/summary_sweep.csv
 ```
 
 回放 / 精度评测（脚本已就绪）：

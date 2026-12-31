@@ -1,0 +1,12 @@
+# 参数扫描: AWQ + max-num-batched-tokens=8192（上限，等于 max-model-len）
+# 预期：4k 长 prompt 可单步 prefill，但 decode 与重 prefill 同批会拉高 TPOT
+# 启动：vllm serve ... --gpu-memory-utilization 0.90 --max-num-batched-tokens 8192
+endpoint: http://127.0.0.1:8000/v1/chat/completions
+model: Qwen/Qwen2.5-7B-Instruct-AWQ
+repeats: 3
+output: results/sweep/awq_mbt8192.jsonl
+workloads_file: ../workloads_sweep.yaml
+
+engine_configs:
+  - name: awq-mbt8192
+    headers: {}

@@ -1,0 +1,11 @@
+# 参数扫描: FP16 + max-num-batched-tokens=4096
+# 启动：vllm serve ... --gpu-memory-utilization 0.90 --max-num-batched-tokens 4096
+endpoint: http://127.0.0.1:8000/v1/chat/completions
+model: Qwen/Qwen2.5-7B-Instruct
+repeats: 3
+output: results/sweep/fp16_mbt4096.jsonl
+workloads_file: ../workloads_sweep.yaml
+
+engine_configs:
+  - name: fp16-mbt4096
+    headers: {}

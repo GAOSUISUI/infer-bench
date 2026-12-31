@@ -1,0 +1,12 @@
+# 参数扫描: FP16 baseline（对照组）
+# 启动：vllm serve <fp16模型路径> --served-model-name Qwen/Qwen2.5-7B-Instruct \
+#         --port 8000 --max-model-len 8192 --dtype float16 --gpu-memory-utilization 0.90
+endpoint: http://127.0.0.1:8000/v1/chat/completions
+model: Qwen/Qwen2.5-7B-Instruct
+repeats: 3
+output: results/sweep/fp16_baseline.jsonl
+workloads_file: ../workloads_sweep.yaml
+
+engine_configs:
+  - name: fp16-baseline
+    headers: {}

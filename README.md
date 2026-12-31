@@ -184,6 +184,8 @@ HF_ENDPOINT=https://hf-mirror.com python scripts/eval_ppl.py \
 - 质量门禁 `scripts/check_data.py`：必填字段齐全、数值合法、分组重复数一致、组内稳态 CV ≤ 0.15。
 - 推荐器验证采用**按负载形态整组留出**（leave-one-workload-out），训练/测试负载形态不重叠；
   对比口径：推荐配置 vs 默认配置（`fp16-baseline`）vs oracle（该负载实测最优配置）。
+- 引擎口径说明：vLLM 0.8.5 默认走 V1，V1 下 prefix caching 默认开启、chunked prefill 恒开、ngram 投机解码默认回退 V0；
+  因此 v2 中 `baseline` 与 `prefix-cache` 两臂等价，相关影响的校正实验见 `configs/vllm_sweep/`（`awq-no-prefix-cache`、`awq-v0-baseline`、`awq-spec-v1`）。
 
 ## 数据说明
 

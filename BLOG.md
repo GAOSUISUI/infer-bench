@@ -61,6 +61,8 @@
 2. **Prefix Cache 只在长共享前缀时值得开**：900 token 前缀下收益几乎测不出来；3800 token 前缀 + 并发 8 时，`prefix3800-c8` 的 AWQ TTFT 从 65.9ms 降到 58.0ms（约 12%）。短前缀场景开它只是多一点记账开销。
 3. **Ngram 投机解码在合成负载上全面劣化**：合成 prompt 是随机词拼的，没有可复用的 n-gram 结构，草稿命中率趋近 0，纯付额外开销（长上下文 TTFT 甚至放大 14 倍）。我当时以为"真实对话回放会反转这个结论"——后来真跑了，并没有，见 4.1。
 
+> **口径校正（重要，待参数扫描实验验证）**：核对 vLLM 0.8.5 源码发现，24GB 卡 serving 场景默认引擎是 V1，而 V1 下 **prefix caching 默认开启**（再传 `--enable-prefix-caching` 是空操作），因此 v2 中 `baseline` 与 `prefix-cache` 两臂实际是同一份配置，上面第 2 条观察到的差异应视为噪声而非前缀缓存的收益边界；另外 **ngram 投机解码在 V1 下默认回退 V0**（`_warn_or_fallback`），而 baseline 走的是 V1，所以第 3 条中 spec-decode 的劣化混入了 V0/V1 引擎差异。仓库里的参数扫描（`configs/vllm_sweep/`、`scripts/run_gpu_all.sh`）专门加入了 `awq-no-prefix-cache`（真正关闭前缀缓存）以及 `awq-v0-baseline` / `awq-spec-v1` 引擎对照，结果出来后以该实验为准修正本节与第 4.1/5 节的相关表述。
+
 ### 4.1 真实负载回放（ShareGPT V4.3）：结论基本不变
 
 用 ShareGPT V4.3 清洗版抽样（单轮 200 条 + 多轮 100 条）构造了 4 种回放负载，6 配置 × 4 负载 × 3 repeats = 72 条，质量门禁 PASS：
@@ -127,6 +129,7 @@ WikiText-2 test（window=512，298,493 token，vLLM 离线 `prompt_logprobs`）�
 - 真实负载只覆盖 ShareGPT 抽样的 4 种回放负载（72 条），未覆盖 LMSYS-Chat-1M 与在线到达分布；ngram 投机解码在回放上仍劣化，需要"输出复用输入"型负载才能体现价值
 - PPL 只在 WikiText-2 上评估，未做下游任务准确率评测
 - 成本模型目前只按全局输出吞吐折算，没算输入 token、空闲率与调度开销
+- v2 存在两处引擎口径混杂（V1 默认开 prefix caching 使 baseline 与 prefix-cache 两臂等价；ngram 投机解码回退 V0），需以 `results/sweep` 参数扫描的校正实验为准
 - 可选增强：训练 EAGLE draft head，在 Python 层做投机长度随负载调整的实验
 
 ---

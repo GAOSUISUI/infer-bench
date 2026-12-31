@@ -1,0 +1,15 @@
+# 诊断对照: AWQ + Ngram 投机解码，强制走 V1 引擎（VLLM_USE_V1=1）
+# 用途：v2 的 spec-decode 配置因 V1 默认对 ngram 回退 V0，与 baseline 存在引擎版本混杂；
+#       本组在 V1 下测 ngram 的真实开销/收益（需 vLLM 0.8.5 V1 实验性支持，启动失败会自动记为 FAILED）
+# 启动：VLLM_USE_V1=1 vllm serve ... --gpu-memory-utilization 0.90 \
+#         --speculative-config '{"method":"ngram","num_speculative_tokens":3,
+#                                "prompt_lookup_max":5,"prompt_lookup_min":2}'
+endpoint: http://127.0.0.1:8000/v1/chat/completions
+model: Qwen/Qwen2.5-7B-Instruct-AWQ
+repeats: 3
+output: results/sweep/awq_spec_v1.jsonl
+workloads_file: ../workloads_sweep.yaml
+
+engine_configs:
+  - name: awq-spec-v1
+    headers: {}

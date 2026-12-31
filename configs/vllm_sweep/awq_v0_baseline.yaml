@@ -1,0 +1,13 @@
+# 诊断对照: AWQ + 强制 V0 引擎（VLLM_USE_V1=0），其余参数与 awq-baseline 相同
+# 用途：v2 中 spec-decode 配置走的是 V0 fallback，而 baseline 走 V1，
+#       本组用于单独剥离 V0/V1 引擎差异，校正历史结论的混杂因素
+# 启动：VLLM_USE_V1=0 vllm serve ... --gpu-memory-utilization 0.90
+endpoint: http://127.0.0.1:8000/v1/chat/completions
+model: Qwen/Qwen2.5-7B-Instruct-AWQ
+repeats: 3
+output: results/sweep/awq_v0_baseline.jsonl
+workloads_file: ../workloads_sweep.yaml
+
+engine_configs:
+  - name: awq-v0-baseline
+    headers: {}
